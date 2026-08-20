@@ -23,7 +23,7 @@ Add the package to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  searchable_dropdown_form_field: ^0.1.0
+  searchable_dropdown_form_field: ^0.1.1
 ```
 
 Then import it:
@@ -208,5 +208,5 @@ CustomSearchableDropdown<String>(
 | `fieldBuilder` | Builds custom closed-field content. |
 | `popupItemBuilder` | Builds custom popup item content. |
 
-See the [complete example](example/lib/main.dart) for synchronous and
-asynchronous dropdowns.
+See the [complete example](https://pub.dev/packages/searchable_dropdown_form_field/example)
+for synchronous and asynchronous dropdowns.

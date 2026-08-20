@@ -1,3 +1,11 @@
+## 0.1.1 - 2026-08-20
+
+### Fixed
+
+- Pointed the README's complete-example link to the pub.dev Example tab instead
+  of a dartdoc URL, because executable `example/lib/main.dart` files do not
+  receive standalone dartdoc pages.
+
 ## 0.1.0 - 2026-08-20
 
 Initial release.
