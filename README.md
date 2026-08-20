@@ -23,7 +23,7 @@ Add the package to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  searchable_dropdown_form_field: ^0.1.1
+  searchable_dropdown_form_field: ^0.2.0
 ```
 
 Then import it:
@@ -161,6 +161,78 @@ CustomSearchableDropdown<User>(
 );
 ```
 
+## Infinite pagination
+
+Use `asyncPageLoader` for large datasets. Page numbers start at `1`, the next
+page loads automatically near the end of the list, and returning an empty list
+stops pagination. No pagination controller is required.
+
+```dart
+CustomSearchableDropdown<User>(
+  items: const [],
+  popupMode: DropdownPopupMode.bottomSheet,
+  asyncPageLoader: (query, page) async {
+    final users = await api.searchUsers(query: query, page: page);
+    return users
+        .map((user) => DropdownItem(label: user.name, value: user))
+        .toList(); // Return [] on the final page.
+  },
+  valueEquals: (first, second) => first.id == second.id,
+  onChanged: (user) => setState(() => selectedUser = user),
+);
+```
+
+Use either `asyncItemsLoader` or `asyncPageLoader`, not both. Search debounce,
+first-page loading, next-page loading, stale responses, and retry behavior are
+managed internally.
+
+## Async errors and retry
+
+The default error state includes a Retry button. Customize it only when needed:
+
+```dart
+asyncErrorBuilder: (context, error, retry) => Column(
+  mainAxisSize: MainAxisSize.min,
+  children: [
+    Text('Could not load results: $error'),
+    TextButton(onPressed: retry, child: const Text('Try again')),
+  ],
+),
+loadingWidget: const CircularProgressIndicator(),
+```
+
+## Popup list customization
+
+```dart
+CustomSearchableDropdown<String>(
+  items: countries,
+  listPadding: const EdgeInsets.symmetric(vertical: 8),
+  separatorBuilder: (context, index) => const Divider(height: 1),
+  listPhysics: const BouncingScrollPhysics(),
+  itemPadding: const EdgeInsets.symmetric(horizontal: 16),
+  popupWidth: 420,
+  onChanged: (value) => setState(() => selectedCountry = value),
+);
+```
+
+An optional `popupScrollController` is also available when the surrounding app
+needs to observe or control the popup list.
+
+## Accessibility and keyboard navigation
+
+Keyboard support works automatically while the popup search field is focused:
+
+- <kbd>↓</kbd> and <kbd>↑</kbd> highlight items.
+- <kbd>Enter</kbd> selects the highlighted item.
+- <kbd>Escape</kbd> closes the popup.
+
+Dropdowns, search fields, list items, selection state, and async errors expose
+screen-reader semantics. Use `semanticLabel` and `searchSemanticLabel` when the
+visible labels do not provide enough context.
+
+Bottom sheets automatically resize and animate above the software keyboard; no
+extra `MediaQuery` or padding code is required.
+
 ## Popup presentation
 
 Dialog presentation is the default:
@@ -202,11 +274,15 @@ CustomSearchableDropdown<String>(
 | `searchDecoration` | Decoration for the popup search input. |
 | `searchMatcher` | Custom local filtering logic. |
 | `asyncItemsLoader` | Loads items asynchronously for a query. |
+| `asyncPageLoader` | Loads numbered pages and enables automatic infinite scrolling. |
+| `asyncErrorBuilder` | Customizes async errors while retaining the supplied retry callback. |
 | `valueEquals` | Compares model values that do not implement equality. |
 | `popupMode` | Displays a dialog or modal bottom sheet. |
 | `showClearButton` | Allows the current selection to be cleared. |
 | `fieldBuilder` | Builds custom closed-field content. |
 | `popupItemBuilder` | Builds custom popup item content. |
+| `listPadding` / `separatorBuilder` | Customizes popup list spacing and separators. |
+| `semanticLabel` | Provides a custom screen-reader label for the field. |
 
 See the [complete example](https://pub.dev/packages/searchable_dropdown_form_field/example)
 for synchronous and asynchronous dropdowns.

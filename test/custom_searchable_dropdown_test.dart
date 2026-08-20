@@ -1,5 +1,6 @@
 import 'package:searchable_dropdown_form_field/searchable_dropdown_form_field.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Country {
@@ -195,5 +196,136 @@ void main() {
 
     expect(find.byType(BottomSheet), findsNothing);
     expect(find.text('Nepal'), findsOneWidget);
+  });
+
+  testWidgets('supports keyboard navigation and selection', (tester) async {
+    String? selected;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CustomSearchableDropdown<String>(
+            items: items,
+            onChanged: (value) => selected = value,
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(InkWell));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(selected, 'BD');
+    expect(find.text('Bangladesh'), findsOneWidget);
+  });
+
+  testWidgets('renders custom list separators and padding', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CustomSearchableDropdown<String>(
+            items: items,
+            listPadding: const EdgeInsets.all(8),
+            separatorBuilder: (context, index) => const Divider(),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(InkWell));
+    await tester.pumpAndSettle();
+    expect(find.byType(Divider), findsNWidgets(2));
+  });
+
+  testWidgets('retries an asynchronous loading error', (tester) async {
+    var attempts = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CustomSearchableDropdown<String>(
+            items: const [],
+            asyncItemsLoader: (query) async {
+              attempts++;
+              if (attempts == 1) throw Exception('Offline');
+              return const [DropdownItem(label: 'Nepal', value: 'NP')];
+            },
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(InkWell));
+    await tester.pumpAndSettle();
+    expect(find.text('Retry'), findsOneWidget);
+
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(attempts, 2);
+    expect(find.text('Nepal'), findsOneWidget);
+  });
+
+  testWidgets('loads additional pages near the end of the list', (
+    tester,
+  ) async {
+    final pages = <int>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CustomSearchableDropdown<int>(
+            items: const [],
+            paginationTriggerDistance: 50,
+            asyncPageLoader: (query, page) async {
+              pages.add(page);
+              if (page == 1) {
+                return List.generate(
+                  20,
+                  (index) => DropdownItem(
+                    label: 'Item $index',
+                    value: index,
+                  ),
+                );
+              }
+              if (page == 2) {
+                return const [DropdownItem(label: 'Last item', value: 20)];
+              }
+              return const [];
+            },
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(InkWell));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -1000));
+    await tester.pumpAndSettle();
+
+    expect(pages, containsAllInOrder([1, 2]));
+    expect(find.text('Last item'), findsOneWidget);
+  });
+
+  testWidgets('bottom sheet stays usable above the keyboard', (tester) async {
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CustomSearchableDropdown<String>(
+            items: items,
+            popupMode: DropdownPopupMode.bottomSheet,
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(InkWell));
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(TextField), findsOneWidget);
   });
 }

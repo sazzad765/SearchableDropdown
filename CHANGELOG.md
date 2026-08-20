@@ -1,3 +1,28 @@
+## 0.2.0 - 2026-08-20
+
+### Added
+
+- Optional infinite pagination through `asyncPageLoader`; pages load near the
+  end of the popup and an empty page ends pagination.
+- Separate first-page and next-page loading states with retry support.
+- Custom asynchronous error UI through `asyncErrorBuilder` and a reusable
+  `loadingWidget`.
+- Popup list padding, separators, scroll physics, external scroll controller,
+  width, and pagination trigger-distance options.
+- Arrow-key navigation, Enter selection, and Escape dismissal.
+- Screen-reader semantics for the field, search input, options, selection, and
+  asynchronous errors.
+- `semanticLabel` and `searchSemanticLabel` overrides.
+- Keyboard-aware bottom sheets that resize and animate above system insets.
+- Public API documentation for the new types and behavior.
+- Regression tests for pagination, retry, list customization, keyboard input,
+  and bottom-sheet keyboard insets.
+
+### Compatibility
+
+- Existing local `items` and single-request `asyncItemsLoader` usage remains
+  unchanged; all new behavior is opt-in.
+
 ## 0.1.1 - 2026-08-20
 
 ### Fixed

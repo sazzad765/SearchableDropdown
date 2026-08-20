@@ -1,11 +1,18 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'dropdown_item.dart';
 
 /// Controls how the searchable list is presented.
-enum DropdownPopupMode { dialog, bottomSheet }
+enum DropdownPopupMode {
+  /// Opens the searchable list in a Material dialog.
+  dialog,
+
+  /// Opens the searchable list in a modal bottom sheet.
+  bottomSheet,
+}
 
 /// Decides whether [item] matches a search [query].
 typedef DropdownSearchMatcher<T> = bool Function(
@@ -19,6 +26,22 @@ typedef DropdownValueEquals<T> = bool Function(T first, T second);
 /// Loads dropdown items for a search query.
 typedef DropdownAsyncItemsLoader<T> = Future<List<DropdownItem<T>>> Function(
   String query,
+);
+
+/// Loads one page of dropdown items.
+///
+/// [page] starts at `1`. Return an empty list to signal that no more pages are
+/// available. The next page is requested automatically near the list's end.
+typedef DropdownAsyncPageLoader<T> = Future<List<DropdownItem<T>>> Function(
+  String query,
+  int page,
+);
+
+/// Builds an asynchronous loading error with a supplied [retry] callback.
+typedef DropdownAsyncErrorBuilder = Widget Function(
+  BuildContext context,
+  Object error,
+  VoidCallback retry,
 );
 
 /// Builds the content displayed inside the closed dropdown field.
@@ -37,6 +60,14 @@ typedef DropdownPopupItemBuilder<T> = Widget Function(
 /// A form field that opens a searchable list of generic values in a dialog.
 class CustomSearchableDropdown<T> extends FormField<T> {
   /// Creates a searchable dropdown.
+  ///
+  /// Existing local search requires only [items]. For one asynchronous result
+  /// set, provide [asyncItemsLoader]. For infinite pagination, provide
+  /// [asyncPageLoader]; pages start at `1` and loading stops when it returns an
+  /// empty list. The two asynchronous loaders are mutually exclusive.
+  ///
+  /// All popup, list, accessibility, and asynchronous-state options are
+  /// optional. Their defaults preserve the basic searchable dialog behavior.
   CustomSearchableDropdown({
     super.key,
     T? value,
@@ -66,29 +97,45 @@ class CustomSearchableDropdown<T> extends FormField<T> {
     DropdownSearchMatcher<T>? searchMatcher,
     DropdownValueEquals<T>? valueEquals,
     DropdownAsyncItemsLoader<T>? asyncItemsLoader,
+    DropdownAsyncPageLoader<T>? asyncPageLoader,
+    DropdownAsyncErrorBuilder? asyncErrorBuilder,
     Widget? dialogTitleWidget,
     Widget? emptyResultWidget,
     Widget? trailingIcon,
     Widget? clearIcon,
     Widget? selectedIcon,
+    Widget? loadingWidget,
     Color? dialogBackgroundColor,
     Color? searchCursorColor,
     ShapeBorder? dialogShape,
     EdgeInsets? dialogInsetPadding,
     EdgeInsetsGeometry? dialogContentPadding,
     EdgeInsetsGeometry? itemPadding,
+    EdgeInsetsGeometry? listPadding,
+    IndexedWidgetBuilder? separatorBuilder,
+    ScrollPhysics? listPhysics,
+    ScrollController? popupScrollController,
     bool searchAutofocus = true,
     bool showClearButton = false,
     bool showSelectedCheckmark = true,
     TextInputType? searchKeyboardType,
     TextInputAction? searchInputAction,
     Duration searchDebounceDuration = const Duration(milliseconds: 300),
+    double paginationTriggerDistance = 200,
+    double? popupWidth,
+    String? semanticLabel,
+    String? searchSemanticLabel,
     DropdownPopupMode popupMode = DropdownPopupMode.dialog,
     bool barrierDismissible = true,
     super.validator,
     super.onSaved,
     super.autovalidateMode,
   })  : assert(maxLines > 0),
+        assert(
+          asyncItemsLoader == null || asyncPageLoader == null,
+          'Use either asyncItemsLoader or asyncPageLoader, not both.',
+        ),
+        assert(paginationTriggerDistance >= 0),
         assert(
           dialogHeightFactor > 0 && dialogHeightFactor <= 1,
           'dialogHeightFactor must be greater than 0 and at most 1.',
@@ -121,23 +168,34 @@ class CustomSearchableDropdown<T> extends FormField<T> {
             searchMatcher: searchMatcher,
             valueEquals: valueEquals,
             asyncItemsLoader: asyncItemsLoader,
+            asyncPageLoader: asyncPageLoader,
+            asyncErrorBuilder: asyncErrorBuilder,
             dialogTitleWidget: dialogTitleWidget,
             emptyResultWidget: emptyResultWidget,
             trailingIcon: trailingIcon,
             clearIcon: clearIcon,
             selectedIcon: selectedIcon,
+            loadingWidget: loadingWidget,
             dialogBackgroundColor: dialogBackgroundColor,
             searchCursorColor: searchCursorColor,
             dialogShape: dialogShape,
             dialogInsetPadding: dialogInsetPadding,
             dialogContentPadding: dialogContentPadding,
             itemPadding: itemPadding,
+            listPadding: listPadding,
+            separatorBuilder: separatorBuilder,
+            listPhysics: listPhysics,
+            popupScrollController: popupScrollController,
             searchAutofocus: searchAutofocus,
             showClearButton: showClearButton,
             showSelectedCheckmark: showSelectedCheckmark,
             searchKeyboardType: searchKeyboardType,
             searchInputAction: searchInputAction,
             searchDebounceDuration: searchDebounceDuration,
+            paginationTriggerDistance: paginationTriggerDistance,
+            popupWidth: popupWidth,
+            semanticLabel: semanticLabel,
+            searchSemanticLabel: searchSemanticLabel,
             popupMode: popupMode,
             barrierDismissible: barrierDismissible,
           ),
@@ -171,23 +229,34 @@ class _DropdownBody<T> extends StatefulWidget {
     required this.searchMatcher,
     required this.valueEquals,
     required this.asyncItemsLoader,
+    required this.asyncPageLoader,
+    required this.asyncErrorBuilder,
     required this.dialogTitleWidget,
     required this.emptyResultWidget,
     required this.trailingIcon,
     required this.clearIcon,
     required this.selectedIcon,
+    required this.loadingWidget,
     required this.dialogBackgroundColor,
     required this.searchCursorColor,
     required this.dialogShape,
     required this.dialogInsetPadding,
     required this.dialogContentPadding,
     required this.itemPadding,
+    required this.listPadding,
+    required this.separatorBuilder,
+    required this.listPhysics,
+    required this.popupScrollController,
     required this.searchAutofocus,
     required this.showClearButton,
     required this.showSelectedCheckmark,
     required this.searchKeyboardType,
     required this.searchInputAction,
     required this.searchDebounceDuration,
+    required this.paginationTriggerDistance,
+    required this.popupWidth,
+    required this.semanticLabel,
+    required this.searchSemanticLabel,
     required this.popupMode,
     required this.barrierDismissible,
   });
@@ -217,23 +286,34 @@ class _DropdownBody<T> extends StatefulWidget {
   final DropdownSearchMatcher<T>? searchMatcher;
   final DropdownValueEquals<T>? valueEquals;
   final DropdownAsyncItemsLoader<T>? asyncItemsLoader;
+  final DropdownAsyncPageLoader<T>? asyncPageLoader;
+  final DropdownAsyncErrorBuilder? asyncErrorBuilder;
   final Widget? dialogTitleWidget;
   final Widget? emptyResultWidget;
   final Widget? trailingIcon;
   final Widget? clearIcon;
   final Widget? selectedIcon;
+  final Widget? loadingWidget;
   final Color? dialogBackgroundColor;
   final Color? searchCursorColor;
   final ShapeBorder? dialogShape;
   final EdgeInsets? dialogInsetPadding;
   final EdgeInsetsGeometry? dialogContentPadding;
   final EdgeInsetsGeometry? itemPadding;
+  final EdgeInsetsGeometry? listPadding;
+  final IndexedWidgetBuilder? separatorBuilder;
+  final ScrollPhysics? listPhysics;
+  final ScrollController? popupScrollController;
   final bool searchAutofocus;
   final bool showClearButton;
   final bool showSelectedCheckmark;
   final TextInputType? searchKeyboardType;
   final TextInputAction? searchInputAction;
   final Duration searchDebounceDuration;
+  final double paginationTriggerDistance;
+  final double? popupWidth;
+  final String? semanticLabel;
+  final String? searchSemanticLabel;
   final DropdownPopupMode popupMode;
   final bool barrierDismissible;
 
@@ -276,6 +356,8 @@ class _DropdownBodyState<T> extends State<_DropdownBody<T>> {
       searchInputAction: widget.searchInputAction,
       searchMatcher: widget.searchMatcher,
       asyncItemsLoader: widget.asyncItemsLoader,
+      asyncPageLoader: widget.asyncPageLoader,
+      asyncErrorBuilder: widget.asyncErrorBuilder,
       searchDebounceDuration: widget.searchDebounceDuration,
       emptyResultText: widget.emptyResultText,
       emptyResultWidget: widget.emptyResultWidget,
@@ -283,13 +365,21 @@ class _DropdownBodyState<T> extends State<_DropdownBody<T>> {
       itemTextStyle: widget.itemTextStyle,
       itemBuilder: widget.popupItemBuilder,
       itemPadding: widget.itemPadding,
+      listPadding: widget.listPadding,
+      separatorBuilder: widget.separatorBuilder,
+      listPhysics: widget.listPhysics,
+      popupScrollController: widget.popupScrollController,
       showSelectedCheckmark: widget.showSelectedCheckmark,
       selectedIcon: widget.selectedIcon,
+      loadingWidget: widget.loadingWidget,
       heightFactor: widget.dialogHeightFactor,
       backgroundColor: widget.dialogBackgroundColor,
       shape: widget.dialogShape,
       insetPadding: widget.dialogInsetPadding,
       contentPadding: widget.dialogContentPadding,
+      paginationTriggerDistance: widget.paginationTriggerDistance,
+      popupWidth: widget.popupWidth,
+      searchSemanticLabel: widget.searchSemanticLabel,
       popupMode: widget.popupMode,
     );
     final DropdownItem<T>? selection;
@@ -365,6 +455,8 @@ class _DropdownBodyState<T> extends State<_DropdownBody<T>> {
     );
 
     return Semantics(
+      label: widget.semanticLabel ?? widget.hintText,
+      value: selected?.label,
       button: true,
       enabled: widget.enabled,
       child: InkWell(
@@ -403,6 +495,8 @@ class _SearchDialog<T> extends StatefulWidget {
     required this.searchInputAction,
     required this.searchMatcher,
     required this.asyncItemsLoader,
+    required this.asyncPageLoader,
+    required this.asyncErrorBuilder,
     required this.searchDebounceDuration,
     required this.emptyResultText,
     required this.emptyResultWidget,
@@ -410,13 +504,21 @@ class _SearchDialog<T> extends StatefulWidget {
     required this.itemTextStyle,
     required this.itemBuilder,
     required this.itemPadding,
+    required this.listPadding,
+    required this.separatorBuilder,
+    required this.listPhysics,
+    required this.popupScrollController,
     required this.showSelectedCheckmark,
     required this.selectedIcon,
+    required this.loadingWidget,
     required this.heightFactor,
     required this.backgroundColor,
     required this.shape,
     required this.insetPadding,
     required this.contentPadding,
+    required this.paginationTriggerDistance,
+    required this.popupWidth,
+    required this.searchSemanticLabel,
     required this.popupMode,
   });
 
@@ -435,6 +537,8 @@ class _SearchDialog<T> extends StatefulWidget {
   final TextInputAction? searchInputAction;
   final DropdownSearchMatcher<T>? searchMatcher;
   final DropdownAsyncItemsLoader<T>? asyncItemsLoader;
+  final DropdownAsyncPageLoader<T>? asyncPageLoader;
+  final DropdownAsyncErrorBuilder? asyncErrorBuilder;
   final Duration searchDebounceDuration;
   final String emptyResultText;
   final Widget? emptyResultWidget;
@@ -442,13 +546,21 @@ class _SearchDialog<T> extends StatefulWidget {
   final TextStyle? itemTextStyle;
   final DropdownPopupItemBuilder<T>? itemBuilder;
   final EdgeInsetsGeometry? itemPadding;
+  final EdgeInsetsGeometry? listPadding;
+  final IndexedWidgetBuilder? separatorBuilder;
+  final ScrollPhysics? listPhysics;
+  final ScrollController? popupScrollController;
   final bool showSelectedCheckmark;
   final Widget? selectedIcon;
+  final Widget? loadingWidget;
   final double heightFactor;
   final Color? backgroundColor;
   final ShapeBorder? shape;
   final EdgeInsets? insetPadding;
   final EdgeInsetsGeometry? contentPadding;
+  final double paginationTriggerDistance;
+  final double? popupWidth;
+  final String? searchSemanticLabel;
   final DropdownPopupMode popupMode;
 
   @override
@@ -457,18 +569,30 @@ class _SearchDialog<T> extends StatefulWidget {
 
 class _SearchDialogState<T> extends State<_SearchDialog<T>> {
   late final TextEditingController _controller;
+  late final ScrollController _scrollController;
   late List<DropdownItem<T>> _filteredItems;
   Timer? _debounce;
   Object? _loadError;
+  Object? _loadMoreError;
   bool _isLoading = false;
+  bool _isLoadingMore = false;
+  bool _hasMore = true;
+  int _nextPage = 1;
+  int _highlightedIndex = -1;
   int _requestId = 0;
 
   @override
   void initState() {
     super.initState();
     _controller = TextEditingController();
+    _scrollController = widget.popupScrollController ?? ScrollController();
+    _scrollController.addListener(_handleScroll);
     _filteredItems = widget.items;
-    if (widget.asyncItemsLoader != null) unawaited(_loadItems(''));
+    if (widget.asyncPageLoader != null) {
+      unawaited(_loadFirstPage(''));
+    } else if (widget.asyncItemsLoader != null) {
+      unawaited(_loadItems(''));
+    }
   }
 
   @override
@@ -482,6 +606,7 @@ class _SearchDialogState<T> extends State<_SearchDialog<T>> {
   void _filter(String query) {
     final normalizedQuery = query.trim();
     setState(() {
+      _highlightedIndex = -1;
       _filteredItems = normalizedQuery.isEmpty
           ? widget.items
           : widget.items
@@ -497,14 +622,21 @@ class _SearchDialogState<T> extends State<_SearchDialog<T>> {
   }
 
   void _onSearchChanged(String query) {
-    if (widget.asyncItemsLoader == null) {
+    if (widget.asyncItemsLoader == null && widget.asyncPageLoader == null) {
       _filter(query);
       return;
     }
     _debounce?.cancel();
     _debounce = Timer(
       widget.searchDebounceDuration,
-      () => _loadItems(query.trim()),
+      () {
+        final normalizedQuery = query.trim();
+        if (widget.asyncPageLoader != null) {
+          _loadFirstPage(normalizedQuery);
+        } else {
+          _loadItems(normalizedQuery);
+        }
+      },
     );
   }
 
@@ -514,6 +646,7 @@ class _SearchDialogState<T> extends State<_SearchDialog<T>> {
     final requestId = ++_requestId;
     setState(() {
       _isLoading = true;
+      _isLoadingMore = false;
       _loadError = null;
     });
     try {
@@ -532,9 +665,83 @@ class _SearchDialogState<T> extends State<_SearchDialog<T>> {
     }
   }
 
+  Future<void> _loadFirstPage(String query) async {
+    final loader = widget.asyncPageLoader;
+    if (loader == null) return;
+    final requestId = ++_requestId;
+    setState(() {
+      _isLoading = true;
+      _isLoadingMore = false;
+      _loadError = null;
+      _loadMoreError = null;
+      _highlightedIndex = -1;
+      _hasMore = true;
+      _nextPage = 1;
+    });
+    try {
+      final items = await loader(query, 1);
+      if (!mounted || requestId != _requestId) return;
+      setState(() {
+        _filteredItems = items;
+        _isLoading = false;
+        _hasMore = items.isNotEmpty;
+        _nextPage = 2;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _handleScroll();
+      });
+    } catch (error) {
+      if (!mounted || requestId != _requestId) return;
+      setState(() {
+        _loadError = error;
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _loadNextPage() async {
+    final loader = widget.asyncPageLoader;
+    if (loader == null || !_hasMore || _isLoadingMore || _isLoading) return;
+    final requestId = _requestId;
+    final query = _controller.text.trim();
+    setState(() {
+      _isLoadingMore = true;
+      _loadMoreError = null;
+    });
+    try {
+      final items = await loader(query, _nextPage);
+      if (!mounted || requestId != _requestId) return;
+      setState(() {
+        _filteredItems = [..._filteredItems, ...items];
+        _isLoadingMore = false;
+        _hasMore = items.isNotEmpty;
+        if (items.isNotEmpty) _nextPage++;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _handleScroll();
+      });
+    } catch (error) {
+      if (!mounted || requestId != _requestId) return;
+      setState(() {
+        _loadMoreError = error;
+        _isLoadingMore = false;
+      });
+    }
+  }
+
+  void _handleScroll() {
+    if (_scrollController.hasClients &&
+        _scrollController.position.extentAfter <=
+            widget.paginationTriggerDistance) {
+      _loadNextPage();
+    }
+  }
+
   @override
   void dispose() {
     _debounce?.cancel();
+    _scrollController.removeListener(_handleScroll);
+    if (widget.popupScrollController == null) _scrollController.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -546,25 +753,72 @@ class _SearchDialogState<T> extends State<_SearchDialog<T>> {
         item.value == selectedValue;
   }
 
+  void _retryInitialLoad() {
+    final query = _controller.text.trim();
+    if (widget.asyncPageLoader != null) {
+      _loadFirstPage(query);
+    } else {
+      _loadItems(query);
+    }
+  }
+
+  void _selectItem(DropdownItem<T> item) => Navigator.pop(context, item);
+
+  void _moveHighlight(int offset) {
+    if (_filteredItems.isEmpty) return;
+    setState(() {
+      _highlightedIndex = (_highlightedIndex + offset)
+          .clamp(0, _filteredItems.length - 1)
+          .toInt();
+    });
+    if (_scrollController.hasClients) {
+      final target = (_highlightedIndex * 56.0).clamp(
+        0.0,
+        _scrollController.position.maxScrollExtent,
+      );
+      _scrollController.animateTo(
+        target,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  void _selectHighlighted() {
+    if (_highlightedIndex >= 0 && _highlightedIndex < _filteredItems.length) {
+      _selectItem(_filteredItems[_highlightedIndex]);
+    }
+  }
+
+  Widget _buildAsyncError(Object error, VoidCallback retry) {
+    return Semantics(
+      liveRegion: true,
+      child: Center(
+        child: widget.asyncErrorBuilder?.call(context, error, retry) ??
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Unable to load items: $error'),
+                const SizedBox(height: 8),
+                FilledButton.tonal(
+                  onPressed: retry,
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
+      ),
+    );
+  }
+
   Widget _buildResults() {
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return Center(
+        child: widget.loadingWidget ?? const CircularProgressIndicator(),
+      );
     }
     final error = _loadError;
     if (error != null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Unable to load items: $error'),
-            const SizedBox(height: 8),
-            FilledButton.tonal(
-              onPressed: () => _loadItems(_controller.text.trim()),
-              child: const Text('Retry'),
-            ),
-          ],
-        ),
-      );
+      return _buildAsyncError(error, _retryInitialLoad);
     }
     if (_filteredItems.isEmpty) {
       return Center(
@@ -575,50 +829,99 @@ class _SearchDialogState<T> extends State<_SearchDialog<T>> {
             ),
       );
     }
-    return ListView.builder(
-      itemCount: _filteredItems.length,
+    final hasFooter = widget.asyncPageLoader != null &&
+        (_hasMore || _isLoadingMore || _loadMoreError != null);
+    return ListView.separated(
+      controller: _scrollController,
+      padding: widget.listPadding,
+      physics: widget.listPhysics,
+      itemCount: _filteredItems.length + (hasFooter ? 1 : 0),
+      separatorBuilder:
+          widget.separatorBuilder ?? (context, index) => const SizedBox(),
       itemBuilder: (context, index) {
+        if (index == _filteredItems.length) {
+          final error = _loadMoreError;
+          if (error != null) {
+            return Padding(
+              padding: const EdgeInsets.all(12),
+              child: _buildAsyncError(error, _loadNextPage),
+            );
+          }
+          if (!_isLoadingMore) return const SizedBox(height: 1);
+          return Padding(
+            padding: const EdgeInsets.all(16),
+            child: Center(
+              child: widget.loadingWidget ?? const CircularProgressIndicator(),
+            ),
+          );
+        }
         final item = _filteredItems[index];
         final isSelected = _isSelected(item);
-        return ListTile(
-          contentPadding: widget.itemPadding,
+        final isHighlighted = index == _highlightedIndex;
+        return Semantics(
+          button: true,
           selected: isSelected,
-          title: widget.itemBuilder?.call(context, item, isSelected) ??
-              Text(item.label, style: widget.itemTextStyle),
-          trailing: isSelected && widget.showSelectedCheckmark
-              ? widget.selectedIcon ?? const Icon(Icons.check)
-              : null,
-          onTap: () => Navigator.pop(context, item),
+          label: item.label,
+          child: ListTile(
+            contentPadding: widget.itemPadding,
+            selected: isSelected || isHighlighted,
+            title: widget.itemBuilder?.call(context, item, isSelected) ??
+                Text(item.label, style: widget.itemTextStyle),
+            trailing: isSelected && widget.showSelectedCheckmark
+                ? widget.selectedIcon ?? const Icon(Icons.check)
+                : null,
+            onTap: () => _selectItem(item),
+          ),
         );
       },
     );
   }
 
   Widget _buildContent() {
+    final mediaQuery = MediaQuery.of(context);
+    final availableHeight =
+        mediaQuery.size.height - mediaQuery.viewInsets.bottom;
     final baseSearchDecoration =
         widget.searchDecoration ?? const InputDecoration();
     final searchDecoration = baseSearchDecoration.copyWith(
       hintText: baseSearchDecoration.hintText ?? widget.searchHintText,
       prefixIcon: baseSearchDecoration.prefixIcon ?? const Icon(Icons.search),
     );
-    return SizedBox(
-      width: double.maxFinite,
-      height: MediaQuery.sizeOf(context).height * widget.heightFactor,
-      child: Column(
-        children: [
-          TextField(
-            controller: _controller,
-            autofocus: widget.searchAutofocus,
-            decoration: searchDecoration,
-            style: widget.searchTextStyle,
-            cursorColor: widget.searchCursorColor,
-            keyboardType: widget.searchKeyboardType,
-            textInputAction: widget.searchInputAction,
-            onChanged: _onSearchChanged,
-          ),
-          const SizedBox(height: 8),
-          Expanded(child: _buildResults()),
-        ],
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+            _moveHighlight(1),
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+            _moveHighlight(-1),
+        const SingleActivator(LogicalKeyboardKey.enter): _selectHighlighted,
+        const SingleActivator(LogicalKeyboardKey.numpadEnter):
+            _selectHighlighted,
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            Navigator.pop(context),
+      },
+      child: SizedBox(
+        width: widget.popupWidth ?? double.maxFinite,
+        height: availableHeight * widget.heightFactor,
+        child: Column(
+          children: [
+            Semantics(
+              textField: true,
+              label: widget.searchSemanticLabel ?? widget.searchHintText,
+              child: TextField(
+                controller: _controller,
+                autofocus: widget.searchAutofocus,
+                decoration: searchDecoration,
+                style: widget.searchTextStyle,
+                cursorColor: widget.searchCursorColor,
+                keyboardType: widget.searchKeyboardType,
+                textInputAction: widget.searchInputAction,
+                onChanged: _onSearchChanged,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Expanded(child: _buildResults()),
+          ],
+        ),
       ),
     );
   }
@@ -635,26 +938,33 @@ class _SearchDialogState<T> extends State<_SearchDialog<T>> {
   Widget build(BuildContext context) {
     if (widget.popupMode == DropdownPopupMode.bottomSheet) {
       final title = _buildTitle();
-      return Material(
-        color: widget.backgroundColor,
-        shape: widget.shape ??
-            const RoundedRectangleBorder(
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-            ),
-        clipBehavior: Clip.antiAlias,
-        child: SafeArea(
-          child: Padding(
-            padding: widget.contentPadding ?? const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (title != null) ...[
-                  title,
-                  const SizedBox(height: 16),
+      return AnimatedPadding(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Material(
+          color: widget.backgroundColor,
+          shape: widget.shape ??
+              const RoundedRectangleBorder(
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+              ),
+          clipBehavior: Clip.antiAlias,
+          child: SafeArea(
+            child: Padding(
+              padding: widget.contentPadding ?? const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (title != null) ...[
+                    title,
+                    const SizedBox(height: 16),
+                  ],
+                  Flexible(child: _buildContent()),
                 ],
-                _buildContent(),
-              ],
+              ),
             ),
           ),
         ),

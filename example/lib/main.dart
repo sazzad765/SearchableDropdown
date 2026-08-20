@@ -1,5 +1,5 @@
-import 'package:searchable_dropdown_form_field/searchable_dropdown_form_field.dart';
 import 'package:flutter/material.dart';
+import 'package:searchable_dropdown_form_field/searchable_dropdown_form_field.dart';
 
 void main() => runApp(const ExampleApp());
 
@@ -35,12 +35,28 @@ class _ExamplePageState extends State<ExamplePage> {
     DropdownItem(label: 'Sri Lanka', value: 'LK'),
   ];
 
-  Future<List<DropdownItem<String>>> _loadCountries(String query) async {
+  static final _remoteCountries = List.generate(
+    45,
+    (index) => DropdownItem(
+      label: 'Remote country ${index + 1}',
+      value: 'REMOTE_${index + 1}',
+    ),
+  );
+
+  Future<List<DropdownItem<String>>> _loadCountryPage(
+    String query,
+    int page,
+  ) async {
     await Future<void>.delayed(const Duration(milliseconds: 400));
     final normalizedQuery = query.toLowerCase();
-    return _countries
+    final matches = _remoteCountries
         .where((item) => item.label.toLowerCase().contains(normalizedQuery))
         .toList();
+    const pageSize = 12;
+    final start = (page - 1) * pageSize;
+    if (start >= matches.length) return [];
+    final end = (start + pageSize).clamp(0, matches.length).toInt();
+    return matches.sublist(start, end);
   }
 
   @override
@@ -108,14 +124,32 @@ class _ExamplePageState extends State<ExamplePage> {
             CustomSearchableDropdown<String>(
               value: _remoteCountry,
               items: const [],
-              hintText: 'Search remote countries',
-              dialogTitle: 'Async bottom sheet',
+              hintText: 'Search paginated countries',
+              dialogTitle: 'Infinite pagination',
               popupMode: DropdownPopupMode.bottomSheet,
-              asyncItemsLoader: _loadCountries,
+              asyncPageLoader: _loadCountryPage,
               searchDebounceDuration: const Duration(milliseconds: 300),
+              paginationTriggerDistance: 120,
               showClearButton: true,
+              semanticLabel: 'Paginated remote country',
+              searchSemanticLabel: 'Search remote country pages',
+              listPadding: const EdgeInsets.symmetric(vertical: 8),
+              separatorBuilder: (context, index) => const Divider(height: 1),
+              asyncErrorBuilder: (context, error, retry) => Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('Unable to load countries: $error'),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: retry,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Retry'),
+                  ),
+                ],
+              ),
               decoration: const InputDecoration(
-                labelText: 'Remote country',
+                labelText: 'Paginated country',
+                helperText: 'Scroll to load the next page',
                 border: OutlineInputBorder(),
               ),
               onChanged: (value) => setState(() => _remoteCountry = value),
