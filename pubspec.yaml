@@ -1,6 +1,6 @@
 name: searchable_dropdown_form_field
 description: A customizable, searchable Flutter dropdown with form validation and generic value support.
-version: 0.1.0
+version: 0.1.1
 homepage: https://pub.dev/packages/searchable_dropdown_form_field
 environment:
   sdk: ">=3.4.0 <4.0.0"
