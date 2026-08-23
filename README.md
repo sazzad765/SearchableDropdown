@@ -144,9 +144,8 @@ states are handled automatically. The selected async item's label remains
 visible after the popup closes, even when the original `items` list is empty.
 
 ```dart
-CustomSearchableDropdown<User>(
+CustomSearchableDropdown<User>.async(
   value: selectedUser,
-  items: const [],
   hintText: 'Search users',
   popupMode: DropdownPopupMode.bottomSheet,
   searchDebounceDuration: const Duration(milliseconds: 300),
@@ -168,8 +167,7 @@ page loads automatically near the end of the list, and returning an empty list
 stops pagination. No pagination controller is required.
 
 ```dart
-CustomSearchableDropdown<User>(
-  items: const [],
+CustomSearchableDropdown<User>.async(
   popupMode: DropdownPopupMode.bottomSheet,
   asyncPageLoader: (query, page) async {
     final users = await api.searchUsers(query: query, page: page);

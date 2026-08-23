@@ -1,7 +1,10 @@
-## 0.2.0 - 2026-08-20
+## 0.2.0 - 2026-08-23
 
 ### Added
 
+- Added `CustomSearchableDropdown.async()` as the concise constructor for
+  single-request async search and infinite pagination. Both constructors share
+  the same rendering path and customization API.
 - Optional infinite pagination through `asyncPageLoader`; pages load near the
   end of the popup and an empty page ends pagination.
 - Separate first-page and next-page loading states with retry support.
@@ -17,6 +20,25 @@
 - Public API documentation for the new types and behavior.
 - Regression tests for pagination, retry, list customization, keyboard input,
   and bottom-sheet keyboard insets.
+- Updated runnable example with regular and infinitely paginated dropdowns.
+
+### Changed
+
+- Async usage now has the clearer `CustomSearchableDropdown.async()` named
+  constructor.
+- The async constructor requires exactly one of `asyncItemsLoader` or
+  `asyncPageLoader`, preventing ambiguous configurations.
+- Regular and async constructors share the same form-field and popup rendering
+  implementation, ensuring identical customization and validation behavior.
+
+### Fixed
+
+- Async selections retain and display their item labels when the local `items`
+  list is empty.
+- Stale async and paginated responses no longer replace newer search results.
+- Short paginated results continue loading until the list becomes scrollable or
+  the loader returns an empty page.
+- Bottom-sheet content stays visible when the software keyboard opens.
 
 ### Compatibility
 

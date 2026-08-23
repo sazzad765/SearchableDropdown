@@ -59,12 +59,11 @@ typedef DropdownPopupItemBuilder<T> = Widget Function(
 
 /// A form field that opens a searchable list of generic values in a dialog.
 class CustomSearchableDropdown<T> extends FormField<T> {
-  /// Creates a searchable dropdown.
+  /// Creates a regular dropdown backed by the local [items] list.
   ///
-  /// Existing local search requires only [items]. For one asynchronous result
-  /// set, provide [asyncItemsLoader]. For infinite pagination, provide
-  /// [asyncPageLoader]; pages start at `1` and loading stops when it returns an
-  /// empty list. The two asynchronous loaders are mutually exclusive.
+  /// Local search requires only [items]. Existing calls that pass an async
+  /// loader remain supported for backward compatibility; new asynchronous
+  /// code should prefer [CustomSearchableDropdown.async].
   ///
   /// All popup, list, accessibility, and asynchronous-state options are
   /// optional. Their defaults preserve the basic searchable dialog behavior.
@@ -200,6 +199,139 @@ class CustomSearchableDropdown<T> extends FormField<T> {
             barrierDismissible: barrierDismissible,
           ),
         );
+
+  /// Creates a dropdown backed by asynchronous search or infinite pagination.
+  ///
+  /// Provide exactly one of [asyncItemsLoader] or [asyncPageLoader]. The local
+  /// [items] list is optional and defaults to empty. All visual, form, popup,
+  /// and accessibility options behave exactly like the regular constructor.
+  factory CustomSearchableDropdown.async({
+    Key? key,
+    T? value,
+    List<DropdownItem<T>> items = const [],
+    DropdownAsyncItemsLoader<T>? asyncItemsLoader,
+    DropdownAsyncPageLoader<T>? asyncPageLoader,
+    ValueChanged<T?>? onChanged,
+    VoidCallback? onCleared,
+    String? hintText,
+    String? dialogTitle,
+    String searchHintText = 'Search',
+    String emptyResultText = 'No items found',
+    bool enabled = true,
+    EdgeInsetsGeometry contentPadding = const EdgeInsets.symmetric(
+      horizontal: 16,
+      vertical: 12,
+    ),
+    int maxLines = 1,
+    double dialogHeightFactor = 0.6,
+    InputDecoration? decoration,
+    InputDecoration? searchDecoration,
+    TextStyle? textStyle,
+    TextStyle? dialogTitleStyle,
+    TextStyle? searchTextStyle,
+    TextStyle? itemTextStyle,
+    TextStyle? emptyResultTextStyle,
+    DropdownFieldBuilder<T>? fieldBuilder,
+    DropdownPopupItemBuilder<T>? popupItemBuilder,
+    DropdownValueEquals<T>? valueEquals,
+    DropdownAsyncErrorBuilder? asyncErrorBuilder,
+    Widget? dialogTitleWidget,
+    Widget? emptyResultWidget,
+    Widget? trailingIcon,
+    Widget? clearIcon,
+    Widget? selectedIcon,
+    Widget? loadingWidget,
+    Color? dialogBackgroundColor,
+    Color? searchCursorColor,
+    ShapeBorder? dialogShape,
+    EdgeInsets? dialogInsetPadding,
+    EdgeInsetsGeometry? dialogContentPadding,
+    EdgeInsetsGeometry? itemPadding,
+    EdgeInsetsGeometry? listPadding,
+    IndexedWidgetBuilder? separatorBuilder,
+    ScrollPhysics? listPhysics,
+    ScrollController? popupScrollController,
+    bool searchAutofocus = true,
+    bool showClearButton = false,
+    bool showSelectedCheckmark = true,
+    TextInputType? searchKeyboardType,
+    TextInputAction? searchInputAction,
+    Duration searchDebounceDuration = const Duration(milliseconds: 300),
+    double paginationTriggerDistance = 200,
+    double? popupWidth,
+    String? semanticLabel,
+    String? searchSemanticLabel,
+    DropdownPopupMode popupMode = DropdownPopupMode.dialog,
+    bool barrierDismissible = true,
+    FormFieldValidator<T>? validator,
+    FormFieldSetter<T>? onSaved,
+    AutovalidateMode? autovalidateMode,
+  }) {
+    if ((asyncItemsLoader == null) == (asyncPageLoader == null)) {
+      throw ArgumentError(
+        'Provide exactly one of asyncItemsLoader or asyncPageLoader.',
+      );
+    }
+    return CustomSearchableDropdown<T>(
+      key: key,
+      value: value,
+      items: items,
+      asyncItemsLoader: asyncItemsLoader,
+      asyncPageLoader: asyncPageLoader,
+      onChanged: onChanged,
+      onCleared: onCleared,
+      hintText: hintText,
+      dialogTitle: dialogTitle,
+      searchHintText: searchHintText,
+      emptyResultText: emptyResultText,
+      enabled: enabled,
+      contentPadding: contentPadding,
+      maxLines: maxLines,
+      dialogHeightFactor: dialogHeightFactor,
+      decoration: decoration,
+      searchDecoration: searchDecoration,
+      textStyle: textStyle,
+      dialogTitleStyle: dialogTitleStyle,
+      searchTextStyle: searchTextStyle,
+      itemTextStyle: itemTextStyle,
+      emptyResultTextStyle: emptyResultTextStyle,
+      fieldBuilder: fieldBuilder,
+      popupItemBuilder: popupItemBuilder,
+      valueEquals: valueEquals,
+      asyncErrorBuilder: asyncErrorBuilder,
+      dialogTitleWidget: dialogTitleWidget,
+      emptyResultWidget: emptyResultWidget,
+      trailingIcon: trailingIcon,
+      clearIcon: clearIcon,
+      selectedIcon: selectedIcon,
+      loadingWidget: loadingWidget,
+      dialogBackgroundColor: dialogBackgroundColor,
+      searchCursorColor: searchCursorColor,
+      dialogShape: dialogShape,
+      dialogInsetPadding: dialogInsetPadding,
+      dialogContentPadding: dialogContentPadding,
+      itemPadding: itemPadding,
+      listPadding: listPadding,
+      separatorBuilder: separatorBuilder,
+      listPhysics: listPhysics,
+      popupScrollController: popupScrollController,
+      searchAutofocus: searchAutofocus,
+      showClearButton: showClearButton,
+      showSelectedCheckmark: showSelectedCheckmark,
+      searchKeyboardType: searchKeyboardType,
+      searchInputAction: searchInputAction,
+      searchDebounceDuration: searchDebounceDuration,
+      paginationTriggerDistance: paginationTriggerDistance,
+      popupWidth: popupWidth,
+      semanticLabel: semanticLabel,
+      searchSemanticLabel: searchSemanticLabel,
+      popupMode: popupMode,
+      barrierDismissible: barrierDismissible,
+      validator: validator,
+      onSaved: onSaved,
+      autovalidateMode: autovalidateMode,
+    );
+  }
 }
 
 class _DropdownBody<T> extends StatefulWidget {

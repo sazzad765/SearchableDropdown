@@ -121,9 +121,8 @@ class _ExamplePageState extends State<ExamplePage> {
               onChanged: (value) => setState(() => _country = value),
             ),
             const SizedBox(height: 24),
-            CustomSearchableDropdown<String>(
+            CustomSearchableDropdown<String>.async(
               value: _remoteCountry,
-              items: const [],
               hintText: 'Search paginated countries',
               dialogTitle: 'Infinite pagination',
               popupMode: DropdownPopupMode.bottomSheet,

@@ -16,6 +16,20 @@ void main() {
     DropdownItem(label: 'Nepal', value: 'NP'),
   ];
 
+  test('async constructor requires exactly one loader', () {
+    expect(
+      () => CustomSearchableDropdown<String>.async(),
+      throwsArgumentError,
+    );
+    expect(
+      () => CustomSearchableDropdown<String>.async(
+        asyncItemsLoader: (query) async => const [],
+        asyncPageLoader: (query, page) async => const [],
+      ),
+      throwsArgumentError,
+    );
+  });
+
   testWidgets('searches and selects an item', (tester) async {
     String? selected;
     await tester.pumpWidget(
@@ -162,8 +176,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: CustomSearchableDropdown<String>(
-            items: const [],
+          body: CustomSearchableDropdown<String>.async(
             popupMode: DropdownPopupMode.bottomSheet,
             searchDebounceDuration: const Duration(milliseconds: 100),
             asyncItemsLoader: (query) async {
@@ -274,8 +287,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: CustomSearchableDropdown<int>(
-            items: const [],
+          body: CustomSearchableDropdown<int>.async(
             paginationTriggerDistance: 50,
             asyncPageLoader: (query, page) async {
               pages.add(page);
